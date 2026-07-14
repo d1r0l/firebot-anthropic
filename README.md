@@ -1,6 +1,6 @@
 # Anthropic AI Integration
 
-A Firebot script that adds a generic "Ask Claude" effect, backed by Anthropic's API. It doesn't know anything about Spotify or any other script — it just takes a prompt in and returns Claude's text response, so it can be chained into any effect list alongside effects from other Firebot scripts.
+A Firebot script that adds Claude-backed effects. The core effect ("Ask Claude") is fully generic — it doesn't know anything about Spotify or any other script; it just takes a prompt in and returns Claude's text response, so it can be chained into any effect list alongside effects from other Firebot scripts.
 
 For example, to reproduce the AI track-disambiguation flow from [firebot-spotify](https://github.com/d1r0l/firebot-spotify), you'd chain:
 
@@ -20,7 +20,7 @@ For example, to reproduce the AI track-disambiguation flow from [firebot-spotify
   - Refresh the list of scripts and pick `anthropicIntegration.js` from the dropdown
   - Paste your API key into the Anthropic API Key field
   - (Optional) Set a default model id — defaults to `claude-haiku-4-5-20251001`
-- You now have access to the `Anthropic: Ask Claude` effect in any effect list
+- You now have access to the `Anthropic: Ask Claude` and `Anthropic: Find Twitch Category by Window Title` effects in any effect list
 
 ## Effect: Anthropic: Ask Claude
 
@@ -34,6 +34,21 @@ For example, to reproduce the AI track-disambiguation flow from [firebot-spotify
 **Outputs**
 
 - `claudeResponse` — Claude's text response
+- `error` — populated if the request failed
+
+## Effect: Anthropic: Find Twitch Category by Window Title
+
+Searches Twitch categories using a window title (e.g. from an active-window effect) and, if there's more than one candidate, uses Claude to pick the best match.
+
+**Inputs**
+
+- Window Title (required) — a raw window title (or any freeform game/software name); can include other effects' outputs via replace variables
+
+**Outputs**
+
+- `categoryFound` — true if a category was confidently matched
+- `categoryId` / `categoryName` / `boxArtUrl` — details of the matched Twitch category
+- `reason` — the AI's explanation for its choice (or lack of one)
 - `error` — populated if the request failed
 
 ## Development

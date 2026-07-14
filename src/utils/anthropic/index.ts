@@ -1,6 +1,107 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { TwitchApi } from "@crowbartools/firebot-custom-scripts-types/types/modules/twitch-api";
 import { logger } from "@oceanity/firebot-helpers/firebot";
 import { getErrorMessage } from "@oceanity/firebot-helpers/string";
+
+export type TwitchCategoryCandidate = Awaited<
+  ReturnType<TwitchApi["categories"]["searchCategories"]>
+>[number];
+
+export type CategoryMatchResult = {
+  categoryId: string | null;
+  reason: string;
+};
+
+const CATEGORY_MATCH_SYSTEM_PROMPT = `You are picking the single best Twitch category match for a streamer's active window title out of a list of search result candidates.
+
+Respond with JSON only, no other text, no markdown code fences. The JSON must be exactly one of:
+{"categoryId": "<id of the best matching candidate>", "reason": "<short reason>"}
+{"categoryId": null, "reason": "<short reason none of the candidates confidently match>"}
+
+The window title may contain extra noise (e.g. file paths, engine/build info, "- Steam" suffixes) - focus on the game or software name within it. The categoryId must be copied exactly from one of the candidates' "id" fields.`;
+
+export async function pickBestCategoryMatchAsync(
+  windowTitle: string,
+  candidates: TwitchCategoryCandidate[],
+  apiKey: string,
+  model: string
+): Promise<CategoryMatchResult> {
+  if (!apiKey) {
+    throw new Error(
+      "Anthropic API Key is not configured in the script's Setup parameters"
+    );
+  }
+
+  if (!candidates.length) {
+    return { categoryId: null, reason: "No candidates to choose from" };
+  }
+
+  try {
+    const client = new Anthropic({ apiKey });
+
+    const response = await client.messages.create({
+      model,
+      max_tokens: 300,
+      system: [
+        {
+          type: "text",
+          text: CATEGORY_MATCH_SYSTEM_PROMPT,
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+      messages: [
+        {
+          role: "user",
+          content: `Window title: ${JSON.stringify(
+            windowTitle
+          )}\n\nCandidates:\n${JSON.stringify(candidates, null, 2)}`,
+        },
+      ],
+    });
+
+    const text =
+      response.content.find(
+        (block): block is Anthropic.TextBlock => block.type === "text"
+      )?.text ?? "";
+
+    const result = parseCategoryMatchResponse(text);
+
+    if (
+      result.categoryId &&
+      !candidates.some((c) => c.id === result.categoryId)
+    ) {
+      logger.warn(
+        `Anthropic returned a categoryId not present in the candidate list, discarding: ${result.categoryId}`
+      );
+      return {
+        categoryId: null,
+        reason: "Model returned a category that wasn't one of the candidates",
+      };
+    }
+
+    return result;
+  } catch (error) {
+    logger.error(getErrorMessage(error), error);
+    throw error;
+  }
+}
+
+function parseCategoryMatchResponse(text: string): CategoryMatchResult {
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  const jsonText = jsonMatch ? jsonMatch[0] : text;
+
+  try {
+    const parsed = JSON.parse(jsonText);
+    return {
+      categoryId:
+        typeof parsed.categoryId === "string" ? parsed.categoryId : null,
+      reason: typeof parsed.reason === "string" ? parsed.reason : "",
+    };
+  } catch {
+    logger.error(`Could not parse Anthropic response as JSON: ${text}`);
+    return { categoryId: null, reason: "Could not parse model response" };
+  }
+}
 
 export type AskClaudeParams = {
   apiKey: string;

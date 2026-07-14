@@ -1,5 +1,6 @@
 import { Firebot } from "@crowbartools/firebot-custom-scripts-types";
 import { Effects } from "@crowbartools/firebot-custom-scripts-types/types/effects";
+import { TwitchApi } from "@crowbartools/firebot-custom-scripts-types/types/modules/twitch-api";
 import * as packageJson from "../package.json";
 
 export const {
@@ -21,6 +22,7 @@ import { checkRemoteVersionAsync } from "./firebot/versionCheck";
 
 export let anthropicApiKey: string;
 export let anthropicModel: string;
+export let twitchApi: TwitchApi;
 
 type Params = {
   anthropicApiKey: string;
@@ -70,6 +72,7 @@ const script: Firebot.CustomScript<Params> = {
 
     anthropicApiKey = anthropicApiKeyParam;
     anthropicModel = anthropicModelParam;
+    twitchApi = runRequest.modules.twitchApi;
 
     // Setup globals
     initModules(runRequest.modules);

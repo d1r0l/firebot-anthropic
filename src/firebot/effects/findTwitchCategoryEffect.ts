@@ -1,0 +1,142 @@
+import { anthropicApiKey, anthropicModel, twitchApi } from "@/main";
+import { pickBestCategoryMatchAsync } from "@/utils/anthropic";
+import { Firebot } from "@crowbartools/firebot-custom-scripts-types";
+import { logger } from "@oceanity/firebot-helpers/firebot";
+import { getErrorMessage } from "@oceanity/firebot-helpers/string";
+
+type EffectParams = {
+  windowTitle: string;
+};
+
+export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
+  definition: {
+    id: "find-twitch-category",
+    name: "Anthropic: Find Twitch Category by Window Title",
+    description:
+      "Searches Twitch categories using a window title (e.g. from an active-window effect) and uses Claude to pick the best match when there's more than one candidate.",
+    icon: "fab fa-twitch",
+    categories: ["integrations"],
+    outputs: [
+      {
+        label: "Match Found",
+        description:
+          "True if a Twitch category was confidently matched, false if not.",
+        defaultName: "categoryFound",
+      },
+      {
+        label: "Category ID",
+        description: "ID of the matched Twitch category.",
+        defaultName: "categoryId",
+      },
+      {
+        label: "Category Name",
+        description: "Name of the matched Twitch category.",
+        defaultName: "categoryName",
+      },
+      {
+        label: "Box Art URL",
+        description: "Box art URL of the matched Twitch category.",
+        defaultName: "boxArtUrl",
+      },
+      {
+        label: "Reason",
+        description: "The AI's explanation for its choice (or lack of one).",
+        defaultName: "reason",
+      },
+      {
+        label: "Error Message",
+        description: "If the request failed, contains an error message.",
+        defaultName: "error",
+      },
+    ],
+  },
+
+  optionsTemplate: `
+      <eos-container header="Window Title" pad-top="true">
+        <firebot-input
+          model="effect.windowTitle"
+          placeholder-text="e.g. the output of an active-window effect, or a manual game/software name"
+          menu-position="under" />
+      </eos-container>
+    `,
+
+  // @ts-expect-error ts6133: Variables must be named consistently
+  optionsController: ($scope: EffectScope<EffectParams>) => {},
+
+  optionsValidator: (effect) => {
+    const errors = [];
+    if (!effect.windowTitle) {
+      errors.push("Window Title is required!");
+    }
+    return errors;
+  },
+
+  onTriggerEvent: async (event) => {
+    const { windowTitle } = event.effect;
+
+    try {
+      const candidates = await twitchApi.categories.searchCategories(
+        windowTitle
+      );
+
+      if (!candidates.length) {
+        return {
+          success: true,
+          outputs: {
+            categoryFound: false,
+            categoryId: "",
+            categoryName: "",
+            boxArtUrl: "",
+            reason: "No matching Twitch categories were found.",
+            error: "",
+          },
+        };
+      }
+
+      let chosen: (typeof candidates)[number] | undefined = candidates[0];
+      let reason = "Only one matching category was found.";
+
+      if (candidates.length > 1) {
+        const result = await pickBestCategoryMatchAsync(
+          windowTitle,
+          candidates,
+          anthropicApiKey,
+          anthropicModel
+        );
+
+        reason = result.reason;
+        chosen = candidates.find((c) => c.id === result.categoryId);
+      }
+
+      logger.info(
+        `AI category match for "${windowTitle}": ${
+          chosen?.name ?? "no match"
+        } (${reason})`
+      );
+
+      return {
+        success: true,
+        outputs: {
+          categoryFound: !!chosen,
+          categoryId: chosen?.id ?? "",
+          categoryName: chosen?.name ?? "",
+          boxArtUrl: chosen?.boxArtUrl ?? "",
+          reason,
+          error: "",
+        },
+      };
+    } catch (error) {
+      return {
+        success: false,
+        outputs: {
+          categoryFound: false,
+          categoryId: "",
+          categoryName: "",
+          boxArtUrl: "",
+          reason: "",
+          error: getErrorMessage(error),
+        },
+      };
+    }
+  },
+};
