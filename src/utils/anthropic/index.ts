@@ -24,7 +24,8 @@ export async function pickBestCategoryMatchAsync(
   windowTitle: string,
   candidates: TwitchCategoryCandidate[],
   apiKey: string,
-  model: string
+  model: string,
+  extraContext?: string
 ): Promise<CategoryMatchResult> {
   if (!apiKey) {
     throw new Error(
@@ -52,9 +53,11 @@ export async function pickBestCategoryMatchAsync(
       messages: [
         {
           role: "user",
-          content: `Window title: ${JSON.stringify(
-            windowTitle
-          )}\n\nCandidates:\n${JSON.stringify(candidates, null, 2)}`,
+          content: `Window title: ${JSON.stringify(windowTitle)}${
+            extraContext
+              ? `\n\nAdditional context from a web search on the window title:\n${extraContext}`
+              : ""
+          }\n\nCandidates:\n${JSON.stringify(candidates, null, 2)}`,
         },
       ],
     });
@@ -100,6 +103,54 @@ function parseCategoryMatchResponse(text: string): CategoryMatchResult {
   } catch {
     logger.error(`Could not parse Anthropic response as JSON: ${text}`);
     return { categoryId: null, reason: "Could not parse model response" };
+  }
+}
+
+const WINDOW_RESEARCH_SYSTEM_PROMPT = `You are researching what game or software a streamer's window title refers to. Use web search to find out if the title isn't immediately obvious.
+
+Respond with a short plain-text summary (1-3 sentences) naming the game or software and any detail that would help match it to a Twitch category name. No JSON, no markdown formatting.`;
+
+export async function researchWindowTitleAsync(
+  windowTitle: string,
+  apiKey: string,
+  model: string
+): Promise<string> {
+  if (!apiKey) {
+    throw new Error(
+      "Anthropic API Key is not configured in the script's Setup parameters"
+    );
+  }
+
+  try {
+    const client = new Anthropic({ apiKey });
+
+    const response = await client.messages.create({
+      model,
+      max_tokens: 500,
+      system: [
+        {
+          type: "text",
+          text: WINDOW_RESEARCH_SYSTEM_PROMPT,
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+      tools: [{ type: "web_search_20250305", name: "web_search" }],
+      messages: [
+        {
+          role: "user",
+          content: `Window title: ${JSON.stringify(windowTitle)}`,
+        },
+      ],
+    });
+
+    return response.content
+      .filter((block): block is Anthropic.TextBlock => block.type === "text")
+      .map((block) => block.text)
+      .join("\n")
+      .trim();
+  } catch (error) {
+    logger.error(getErrorMessage(error), error);
+    throw error;
   }
 }
 

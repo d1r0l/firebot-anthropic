@@ -38,7 +38,7 @@ For example, to reproduce the AI track-disambiguation flow from [firebot-spotify
 
 ## Effect: Anthropic: Find Twitch Category by Window Title
 
-Searches Twitch categories using a window title (e.g. from an active-window effect) and, if there's more than one candidate, uses Claude to pick the best match.
+Searches Twitch categories using a window title (e.g. from an active-window effect) and, if there's more than one candidate, uses Claude to pick the best match. If Claude isn't confident in any candidate, it runs a web search on the window title for extra context and tries the match once more before giving up.
 
 **Inputs**
 

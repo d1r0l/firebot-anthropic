@@ -1,5 +1,8 @@
 import { anthropicApiKey, anthropicModel, twitchApi } from "@/main";
-import { pickBestCategoryMatchAsync } from "@/utils/anthropic";
+import {
+  pickBestCategoryMatchAsync,
+  researchWindowTitleAsync,
+} from "@/utils/anthropic";
 import { Firebot } from "@crowbartools/firebot-custom-scripts-types";
 import { logger } from "@oceanity/firebot-helpers/firebot";
 import { getErrorMessage } from "@oceanity/firebot-helpers/string";
@@ -106,6 +109,25 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
 
         reason = result.reason;
         chosen = candidates.find((c) => c.id === result.categoryId);
+
+        if (!chosen) {
+          const researchNotes = await researchWindowTitleAsync(
+            windowTitle,
+            anthropicApiKey,
+            anthropicModel
+          );
+
+          const retryResult = await pickBestCategoryMatchAsync(
+            windowTitle,
+            candidates,
+            anthropicApiKey,
+            anthropicModel,
+            researchNotes
+          );
+
+          reason = retryResult.reason;
+          chosen = candidates.find((c) => c.id === retryResult.categoryId);
+        }
       }
 
       logger.info(
