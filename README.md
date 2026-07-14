@@ -1,0 +1,46 @@
+# Anthropic AI Integration
+
+A Firebot script that adds a generic "Ask Claude" effect, backed by Anthropic's API. It doesn't know anything about Spotify or any other script — it just takes a prompt in and returns Claude's text response, so it can be chained into any effect list alongside effects from other Firebot scripts.
+
+For example, to reproduce the AI track-disambiguation flow from [firebot-spotify](https://github.com/d1r0l/firebot-spotify), you'd chain:
+
+1. Spotify's `Search Tracks` effect (outputs a JSON array of track candidates)
+2. This script's `Ask Claude` effect, with a system prompt instructing Claude to pick the best match and reply with JSON, and the message built from the search query + candidates JSON
+3. A `Split Text`/JSON-parsing effect (or Claude instructed to reply with just a URI) to pull out the chosen track URI
+4. Spotify's `Enqueue Track by URI` effect
+
+## Setup
+
+- Get an API key from https://console.anthropic.com/
+- In Firebot, go to Settings > Scripts
+  - Enable Custom Scripts if not already enabled
+  - Click Manage Startup Scripts
+  - Click Add New Script
+  - Click the "scripts folder" link to open the Scripts Folder and place `anthropicIntegration.js` there
+  - Refresh the list of scripts and pick `anthropicIntegration.js` from the dropdown
+  - Paste your API key into the Anthropic API Key field
+  - (Optional) Set a default model id — defaults to `claude-haiku-4-5-20251001`
+- You now have access to the `Anthropic: Ask Claude` effect in any effect list
+
+## Effect: Anthropic: Ask Claude
+
+**Inputs**
+
+- System Prompt (optional) — instructions that set Claude's behavior/role
+- Message (required) — the prompt to send; can include other effects' outputs via replace variables
+- Model (optional) — overrides the script's default model for this effect only
+- Max Tokens (optional) — defaults to 1024
+
+**Outputs**
+
+- `claudeResponse` — Claude's text response
+- `error` — populated if the request failed
+
+## Development
+
+```
+npm install
+npm run build       # builds dist/anthropicIntegration.js
+npm run build:dev    # builds and copies into your local Firebot scripts folder
+npm test
+```
