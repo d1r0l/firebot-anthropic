@@ -9,6 +9,7 @@ import { getErrorMessage } from "@oceanity/firebot-helpers/string";
 
 type EffectParams = {
   windowTitle: string;
+  enableWebSearchRetry: boolean;
 };
 
 export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
@@ -60,11 +61,20 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
           model="effect.windowTitle"
           placeholder-text="e.g. the output of an active-window effect, or a manual game/software name"
           menu-position="under" />
+        <div style="display: flex; flex-direction: column; margin: 15px 0 0px;">
+          <firebot-checkbox
+            label="Retry with a web search if unsure"
+            tooltip="If Claude isn't confident in any candidate, search the web for context on the window title and try matching once more before giving up"
+            model="effect.enableWebSearchRetry" />
+        </div>
       </eos-container>
     `,
 
-  // @ts-expect-error ts6133: Variables must be named consistently
-  optionsController: ($scope: EffectScope<EffectParams>) => {},
+  optionsController: ($scope: EffectScope<EffectParams>) => {
+    if ($scope.effect.enableWebSearchRetry === undefined) {
+      $scope.effect.enableWebSearchRetry = true;
+    }
+  },
 
   optionsValidator: (effect) => {
     const errors = [];
@@ -75,7 +85,7 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
   },
 
   onTriggerEvent: async (event) => {
-    const { windowTitle } = event.effect;
+    const { windowTitle, enableWebSearchRetry } = event.effect;
 
     try {
       const candidates = await twitchApi.categories.searchCategories(
@@ -110,7 +120,7 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
         reason = result.reason;
         chosen = candidates.find((c) => c.id === result.categoryId);
 
-        if (!chosen) {
+        if (!chosen && enableWebSearchRetry !== false) {
           const researchNotes = await researchWindowTitleAsync(
             windowTitle,
             anthropicApiKey,
