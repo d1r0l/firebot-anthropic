@@ -18,14 +18,20 @@ Respond with JSON only, no other text, no markdown code fences. The JSON must be
 {"categoryId": "<id of the best matching candidate>", "reason": "<short reason>"}
 {"categoryId": null, "reason": "<short reason none of the candidates confidently match>"}
 
-The window title may contain extra noise (e.g. file paths, engine/build info, "- Steam" suffixes) - focus on the game or software name within it. The categoryId must be copied exactly from one of the candidates' "id" fields.`;
+The window title may contain extra noise (e.g. file paths, engine/build info, "- Steam" suffixes) - focus on the game or software name within it. If an executable name or window class is provided, treat them as strong corroborating signals (e.g. the executable name often maps directly to a game's install/binary name). The categoryId must be copied exactly from one of the candidates' "id" fields.`;
+
+export type WindowMatchContext = {
+  windowClass?: string;
+  executableName?: string;
+  extraContext?: string;
+};
 
 export async function pickBestCategoryMatchAsync(
   windowTitle: string,
   candidates: TwitchCategoryCandidate[],
   apiKey: string,
   model: string,
-  extraContext?: string
+  context?: WindowMatchContext
 ): Promise<CategoryMatchResult> {
   if (!apiKey) {
     throw new Error(
@@ -40,6 +46,14 @@ export async function pickBestCategoryMatchAsync(
   try {
     const client = new Anthropic({ apiKey });
 
+    let windowDetails = `Window title: ${JSON.stringify(windowTitle)}`;
+    if (context?.executableName) {
+      windowDetails += `\nExecutable: ${context.executableName}`;
+    }
+    if (context?.windowClass) {
+      windowDetails += `\nWindow class: ${context.windowClass}`;
+    }
+
     const response = await client.messages.create({
       model,
       max_tokens: 300,
@@ -53,9 +67,9 @@ export async function pickBestCategoryMatchAsync(
       messages: [
         {
           role: "user",
-          content: `Window title: ${JSON.stringify(windowTitle)}${
-            extraContext
-              ? `\n\nAdditional context from a web search on the window title:\n${extraContext}`
+          content: `${windowDetails}${
+            context?.extraContext
+              ? `\n\nAdditional context from a web search on the window title:\n${context.extraContext}`
               : ""
           }\n\nCandidates:\n${JSON.stringify(candidates, null, 2)}`,
         },
@@ -106,14 +120,15 @@ function parseCategoryMatchResponse(text: string): CategoryMatchResult {
   }
 }
 
-const WINDOW_RESEARCH_SYSTEM_PROMPT = `You are researching what game or software a streamer's window title refers to. Use web search to find out if the title isn't immediately obvious.
+const WINDOW_RESEARCH_SYSTEM_PROMPT = `You are researching what game or software a streamer's window title refers to. Use web search to find out if the title isn't immediately obvious. If an executable name or window class is provided, use them as additional search signal (e.g. searching the executable name directly often surfaces the game more reliably than a noisy title).
 
 Respond with a short plain-text summary (1-3 sentences) naming the game or software and any detail that would help match it to a Twitch category name. No JSON, no markdown formatting.`;
 
 export async function researchWindowTitleAsync(
   windowTitle: string,
   apiKey: string,
-  model: string
+  model: string,
+  windowInfo?: { windowClass?: string; executableName?: string }
 ): Promise<string> {
   if (!apiKey) {
     throw new Error(
@@ -123,6 +138,14 @@ export async function researchWindowTitleAsync(
 
   try {
     const client = new Anthropic({ apiKey });
+
+    let windowDetails = `Window title: ${JSON.stringify(windowTitle)}`;
+    if (windowInfo?.executableName) {
+      windowDetails += `\nExecutable: ${windowInfo.executableName}`;
+    }
+    if (windowInfo?.windowClass) {
+      windowDetails += `\nWindow class: ${windowInfo.windowClass}`;
+    }
 
     const response = await client.messages.create({
       model,
@@ -138,7 +161,7 @@ export async function researchWindowTitleAsync(
       messages: [
         {
           role: "user",
-          content: `Window title: ${JSON.stringify(windowTitle)}`,
+          content: windowDetails,
         },
       ],
     });

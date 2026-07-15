@@ -39,13 +39,17 @@ For example, to reproduce the AI track-disambiguation flow from [firebot-spotify
 
 ## Effect: Anthropic: Find Twitch Category by Window Title
 
-Searches Twitch categories using a window title (e.g. from an active-window effect) and, if there's more than one candidate, uses Claude to pick the best match. If Claude isn't confident in any candidate, it runs a web search on the window title for extra context and tries the match once more before giving up.
+Searches Twitch categories using a window title (e.g. from an active-window effect) and, if there's more than one candidate, uses Claude to pick the best match. If the title alone finds no candidates, it retries the Twitch search using the executable name (e.g. `Hammerwatch.exe` -> `Hammerwatch`) since titles often carry noise (version numbers, "- Steam" suffixes) that trips up Twitch's search. If Claude isn't confident in any candidate, it runs a web search on the window title for extra context and tries the match once more before giving up.
+
+Window class and executable name, if provided, are also passed to Claude as extra corroborating signal when picking between candidates or researching an unfamiliar title — pair this effect with [firebot-win11-tasks](https://github.com/d1r0l/firebot-win11-tasks)'s `Windows: Get Active Window` effect to get all three fields from the currently focused window.
 
 Discovered matches are cached to disk (keyed on the exact window title, no expiry), so a title seen before skips the Twitch search and AI matching entirely on subsequent runs. Clear the cache via the script's Setup parameters (see above).
 
 **Inputs**
 
 - Window Title (required) — a raw window title (or any freeform game/software name); can include other effects' outputs via replace variables
+- Window Class (optional) — the window's class name; used as extra signal for Claude, not for searching
+- Executable Name (optional) — e.g. `Hammerwatch.exe`; used both as a fallback Twitch search term and as extra signal for Claude
 - Retry with a web search if unsure (optional, default on) — see above
 - Cache discovered matches (optional, default on) — remember this window title's match on disk for future runs
 

@@ -13,6 +13,8 @@ import { getErrorMessage } from "@oceanity/firebot-helpers/string";
 
 type EffectParams = {
   windowTitle: string;
+  windowClass: string;
+  executableName: string;
   enableWebSearchRetry: boolean;
   enableCache: boolean;
 };
@@ -66,7 +68,23 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
           model="effect.windowTitle"
           placeholder-text="e.g. the output of an active-window effect, or a manual game/software name"
           menu-position="under" />
-        <div style="display: flex; flex-direction: column; margin: 15px 0 0px;">
+      </eos-container>
+      <eos-container header="Window Class / Executable (optional)" pad-top="true">
+        <p class="muted" style="margin-bottom: 10px;">
+          If available (e.g. from a "Windows: Get Active Window" effect), these give Claude a stronger, less noisy signal than the title alone.
+        </p>
+        <firebot-input
+          model="effect.windowClass"
+          placeholder-text="e.g. UnityWndClass"
+          menu-position="under" />
+        <firebot-input
+          model="effect.executableName"
+          placeholder-text="e.g. eldenring.exe"
+          menu-position="under"
+          style="margin-top: 10px;" />
+      </eos-container>
+      <eos-container pad-top="true">
+        <div style="display: flex; flex-direction: column;">
           <firebot-checkbox
             label="Retry with a web search if unsure"
             tooltip="If Claude isn't confident in any candidate, search the web for context on the window title and try matching once more before giving up"
@@ -98,7 +116,13 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
   },
 
   onTriggerEvent: async (event) => {
-    const { windowTitle, enableWebSearchRetry, enableCache } = event.effect;
+    const {
+      windowTitle,
+      windowClass,
+      executableName,
+      enableWebSearchRetry,
+      enableCache,
+    } = event.effect;
 
     try {
       if (enableCache !== false) {
@@ -123,9 +147,26 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
         }
       }
 
-      const candidates = await twitchApi.categories.searchCategories(
+      let candidates = await twitchApi.categories.searchCategories(
         windowTitle
       );
+
+      const executableSearchTerm = executableName
+        ?.replace(/\.[^.]+$/, "")
+        .trim();
+
+      if (
+        !candidates.length &&
+        executableSearchTerm &&
+        executableSearchTerm.toLowerCase() !== windowTitle.toLowerCase()
+      ) {
+        logger.info(
+          `No Twitch categories matched title "${windowTitle}", retrying search with executable name "${executableSearchTerm}"`
+        );
+        candidates = await twitchApi.categories.searchCategories(
+          executableSearchTerm
+        );
+      }
 
       if (!candidates.length) {
         return {
@@ -149,7 +190,8 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
           windowTitle,
           candidates,
           anthropicApiKey,
-          anthropicModel
+          anthropicModel,
+          { windowClass, executableName }
         );
 
         reason = result.reason;
@@ -159,7 +201,8 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
           const researchNotes = await researchWindowTitleAsync(
             windowTitle,
             anthropicApiKey,
-            anthropicModel
+            anthropicModel,
+            { windowClass, executableName }
           );
 
           const retryResult = await pickBestCategoryMatchAsync(
@@ -167,7 +210,7 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
             candidates,
             anthropicApiKey,
             anthropicModel,
-            researchNotes
+            { windowClass, executableName, extraContext: researchNotes }
           );
 
           reason = retryResult.reason;
