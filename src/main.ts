@@ -19,6 +19,10 @@ import {
 } from "@oceanity/firebot-helpers/firebot";
 import { AllAnthropicEffects } from "./firebot/effects";
 import { checkRemoteVersionAsync } from "./firebot/versionCheck";
+import {
+  clearCategoryCacheAsync,
+  initCategoryCache,
+} from "./utils/categoryCache";
 
 export let anthropicApiKey: string;
 export let anthropicModel: string;
@@ -27,6 +31,7 @@ export let twitchApi: TwitchApi;
 type Params = {
   anthropicApiKey: string;
   anthropicModel: string;
+  clearCategoryCache: boolean;
 };
 
 const script: Firebot.CustomScript<Params> = {
@@ -55,12 +60,21 @@ const script: Firebot.CustomScript<Params> = {
         description:
           "Default Anthropic model id used for requests (can be overridden per-effect).",
       },
+
+      clearCategoryCache: {
+        type: "boolean",
+        title: "Clear Cached Twitch Category Matches",
+        default: false,
+        description:
+          "Check this, save, and restart Firebot to wipe all cached window title -> Twitch category matches. Uncheck it afterward.",
+      },
     };
   },
   run: async (runRequest) => {
     const {
       anthropicApiKey: anthropicApiKeyParam,
       anthropicModel: anthropicModelParam,
+      clearCategoryCache: clearCategoryCacheParam,
     } = runRequest.parameters;
 
     if (!anthropicApiKeyParam) {
@@ -76,6 +90,15 @@ const script: Firebot.CustomScript<Params> = {
 
     // Setup globals
     initModules(runRequest.modules);
+
+    initCategoryCache(runRequest.scriptDataDir);
+
+    if (clearCategoryCacheParam) {
+      await clearCategoryCacheAsync();
+      logger.info(
+        "Cleared cached Twitch category matches. You can uncheck 'Clear Cached Twitch Category Matches' now."
+      );
+    }
 
     for (const effect of AllAnthropicEffects) {
       effect.definition.id = `${namespace}:${effect.definition.id}`;

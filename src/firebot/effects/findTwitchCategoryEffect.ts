@@ -3,6 +3,10 @@ import {
   pickBestCategoryMatchAsync,
   researchWindowTitleAsync,
 } from "@/utils/anthropic";
+import {
+  getCachedCategoryMatchAsync,
+  setCachedCategoryMatchAsync,
+} from "@/utils/categoryCache";
 import { Firebot } from "@crowbartools/firebot-custom-scripts-types";
 import { logger } from "@oceanity/firebot-helpers/firebot";
 import { getErrorMessage } from "@oceanity/firebot-helpers/string";
@@ -10,6 +14,7 @@ import { getErrorMessage } from "@oceanity/firebot-helpers/string";
 type EffectParams = {
   windowTitle: string;
   enableWebSearchRetry: boolean;
+  enableCache: boolean;
 };
 
 export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
@@ -66,6 +71,11 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
             label="Retry with a web search if unsure"
             tooltip="If Claude isn't confident in any candidate, search the web for context on the window title and try matching once more before giving up"
             model="effect.enableWebSearchRetry" />
+          <firebot-checkbox
+            label="Cache discovered matches"
+            tooltip="Remember window title -> Twitch category matches so repeat titles skip the search and AI matching entirely. Cache is saved to disk and can be cleared from the script's Setup parameters."
+            model="effect.enableCache"
+            style="margin-top: 10px;" />
         </div>
       </eos-container>
     `,
@@ -73,6 +83,9 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
   optionsController: ($scope: EffectScope<EffectParams>) => {
     if ($scope.effect.enableWebSearchRetry === undefined) {
       $scope.effect.enableWebSearchRetry = true;
+    }
+    if ($scope.effect.enableCache === undefined) {
+      $scope.effect.enableCache = true;
     }
   },
 
@@ -85,9 +98,31 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
   },
 
   onTriggerEvent: async (event) => {
-    const { windowTitle, enableWebSearchRetry } = event.effect;
+    const { windowTitle, enableWebSearchRetry, enableCache } = event.effect;
 
     try {
+      if (enableCache !== false) {
+        const cached = await getCachedCategoryMatchAsync(windowTitle);
+
+        if (cached) {
+          logger.info(
+            `Twitch category match for "${windowTitle}" loaded from cache: ${cached.categoryName}`
+          );
+
+          return {
+            success: true,
+            outputs: {
+              categoryFound: true,
+              categoryId: cached.categoryId,
+              categoryName: cached.categoryName,
+              boxArtUrl: cached.boxArtUrl,
+              reason: "Loaded from cache.",
+              error: "",
+            },
+          };
+        }
+      }
+
       const candidates = await twitchApi.categories.searchCategories(
         windowTitle
       );
@@ -145,6 +180,14 @@ export const FindTwitchCategoryEffect: Firebot.EffectType<EffectParams> = {
           chosen?.name ?? "no match"
         } (${reason})`
       );
+
+      if (chosen && enableCache !== false) {
+        await setCachedCategoryMatchAsync(windowTitle, {
+          categoryId: chosen.id,
+          categoryName: chosen.name,
+          boxArtUrl: chosen.boxArtUrl,
+        });
+      }
 
       return {
         success: true,
